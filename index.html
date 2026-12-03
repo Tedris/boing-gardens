@@ -239,6 +239,10 @@
     font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--label);
   }
   #screen .how b{font-weight:400;background:var(--panel);border:1px solid var(--line);padding:7px 14px}
+  /* the daily chip is the only chip you can act on, so it is the only chip with a state:
+     armed, it wears the accent border and carries the day it now seeds. */
+  #screen .how b#daily{cursor:pointer}
+  #screen .how b#daily.on{border-color:var(--accent);color:var(--value)}
   #screen .go{
     margin-top:38px;font-size:12px;letter-spacing:.34em;color:var(--accent);
     animation:blink 1.6s steps(2,end) infinite;
@@ -436,6 +440,7 @@
         <b><span class="kbd">PRESS</span><span class="tch">TAP</span> &mdash; leave the ground</b>
         <b>HOLD &mdash; go higher</b>
         <b><span class="kbd">RELEASE</span><span class="tch">LET GO</span> &mdash; come down</b>
+        <b id="daily"><span class="kbd">D</span><span class="tch">TAP</span> &mdash; daily run</b>
       </div>
       <div class="stats" id="stats" style="display:none">
         <div>SKIPS<b id="s-skips">0</b></div>
@@ -444,11 +449,11 @@
       </div>
       <div class="boards" id="boards" style="display:none">
         <div class="board">
-          <h3>Top score</h3>
+          <h3 id="h-score">Top score</h3>
           <ol id="b-score"></ol>
         </div>
         <div class="board">
-          <h3>Top height</h3>
+          <h3 id="h-height">Top height</h3>
           <ol id="b-height"></ol>
         </div>
       </div>

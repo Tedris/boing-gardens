@@ -27,6 +27,8 @@ addEventListener('keydown', (e) => {
     togglePause();
   } else if (e.code === 'KeyC') {
     game.cycleCharacter();
+  } else if (e.code === 'KeyD') {
+    game.toggleDaily();
   }
 });
 addEventListener('keyup', (e) => {
@@ -37,7 +39,8 @@ addEventListener('keyup', (e) => {
 // on the window because #screen and #draft cover the canvas, so a tap on the
 // title or on the backdrop never reached #stage - with the listener on the
 // stage, a touch-only machine could not start a run at all.
-const isControl = (t) => !!(t && t.closest && t.closest('#mute, #pause, #swap, .card'));
+// #daily is a control and not the one button: arming the daily must never also start a run.
+const isControl = (t) => !!(t && t.closest && t.closest('#mute, #pause, #swap, #daily, .card'));
 const down = (e) => {
   if (e.pointerType === 'touch') game.setTouchUI(true);
   if (e.button !== undefined && e.button > 0) return;
@@ -105,6 +108,11 @@ paintPause();
 document.getElementById('swap').addEventListener('click', (e) => {
   e.stopPropagation();
   game.cycleCharacter();
+});
+
+document.getElementById('daily').addEventListener('click', (e) => {
+  e.stopPropagation();
+  game.toggleDaily();
 });
 
 let last = performance.now();

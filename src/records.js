@@ -10,6 +10,13 @@
 // are what raise a level, not what a run is remembered by, and once these two boards exist the
 // number has nowhere to be shown - so the first time this module touches storage the old key is
 // removed, rather than left behind as a number nothing can draw.
+// Daily rows are stamped with the UTC day they belong to (daily.js). A daily row is a row
+// like any other - score, height, the same two boards - except that its boards are cut to
+// its own day, and the stamp is also its expiry: once the date stops matching today, no
+// board can show the row any more, and the next write drops it rather than keeping rows
+// nothing can draw. Ordinary rows carry no day and live on the all-time boards untouched.
+import { today } from './daily.js';
+
 const KEY = 'boing-gardens-runs';
 const OLD_KEY = 'boing-gardens-best';
 
@@ -40,28 +47,43 @@ function save() {
 /** Best first, ties broken by the run that skipped more, then by the newer run. */
 const by = (k) => (a, b) => (b[k] - a[k]) || (b.skips - a.skips) || (b.id - a.id);
 
+/** Trim one partition to KEEP rows, worst-on-both-boards first. Same rule as the whole
+    store used to have; splitting the store into daily and ordinary partitions is what makes
+    the rule have to run per partition, or today's daily rows would be trimmed away by the
+    all-time history they share no board with. */
+function trim(rows) {
+  if (rows.length <= KEEP) return rows;
+  const rank = (k) => { const s = rows.slice(); s.sort(by(k)); return (x) => s.indexOf(x) };
+  const rs = rank('score'), rh = rank('height');
+  const worst = (x) => Math.max(rs(x), rh(x));
+  return rows.slice().sort((a, b) => worst(a) - worst(b)).slice(0, KEEP);
+}
+
 /**
  * Bank a finished run and hand back its row, whose `id` is what marks it on the panel.
  *
  * Trimming is by rank, not by age: a board must never lose the record it is showing, so the row
  * cut is the one that sits worst on *both* boards rather than simply the oldest.
+ *
+ * Stamping is on the way in, so a row can only ever carry the day the run was played on;
+ * expiring is on the way out, so yesterday's daily rows go when a write proves the store is
+ * being touched again, rather than on a timer nobody set.
  */
 export function addRun(row) {
-  const r = { id: Date.now(), score: 0, height: 0, skips: 0, level: 1, won: false, jumper: '', ...row };
+  const r = { id: Date.now(), score: 0, height: 0, skips: 0, level: 1, won: false, jumper: '', daily: '', ...row };
   runs = load();
+  runs = runs.filter((x) => !x.daily || x.daily === today());
   runs.push(r);
-  if (runs.length > KEEP) {
-    const rank = (k) => { const s = runs.slice(); s.sort(by(k)); return (x) => s.indexOf(x) };
-    const rs = rank('score'), rh = rank('height');
-    const worst = (x) => Math.max(rs(x), rh(x));
-    runs.sort((a, b) => worst(a) - worst(b));
-    runs.length = KEEP;
-  }
+  const day0 = r.daily || '';
+  runs = trim(runs.filter((x) => (x.daily || '') === day0)).concat(
+    trim(runs.filter((x) => (x.daily || '') !== day0)));
   save();
   return r;
 }
-
-/** The top rows of one board - `'score'` or `'height'` - best first. */
-export function board(kind, n = BOARD) {
-  return load().slice().sort(by(kind)).slice(0, n);
-}
+ 
+/** The top rows of one board - `'score'` or `'height'` - best first, read off the partition
+    the panel is showing: ordinary rows, or the rows of one daily date. A daily board of a day
+    nothing was played reads empty, which is the truth rather than yesterday's scores. */
+export function board(kind, n = BOARD, daily = '') {
+  return load().filter((r) => (r.daily || '') === daily).slice().sort(by(kind)).slice(0, n);
+ }

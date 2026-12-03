@@ -7,7 +7,8 @@ import { createRopes } from './rope.js';
 import { CARDS, drawCards, CRIT_BASE } from './cards.js';
 import { ROSTER, byId } from './roster.js';
 import { sfx } from './audio.js';
-import { addRun, board } from './records.js';
+import { addRun, board, BOARD } from './records.js';
+import { today, dailyRng } from './daily.js';
 import { C, createPost } from './toon.js';
 
 // The key that takes each card on screen: the number row, then 0, then the key after it. Drawn
@@ -204,6 +205,9 @@ export function createGame(stage) {
     boards: document.getElementById('boards'),
     bScore: document.getElementById('b-score'),
     bHeight: document.getElementById('b-height'),
+    bScoreH: document.getElementById('h-score'),
+    bHeightH: document.getElementById('h-height'),
+    daily: document.getElementById('daily'),
     flash: document.getElementById('flash'),
     paused: document.getElementById('paused'),
     pick: document.getElementById('pick'),
@@ -250,10 +254,15 @@ export function createGame(stage) {
     paused = false; el.paused.classList.remove('on');
     ropes.setCount(1);
     ropes.reset();
+    // The run's luck streams in from here, once, so nothing that happens later can change
+    // the seed the run was born with: an ordinary run asks Math.random, and a daily one
+    // gets the stream its date hands out (daily.js).
+    seedLuck();
     renderOwned();
   }
 
   let state = 'title';         // title | ready | run | draft | over
+  let dailyOn = false, draftRng = Math.random, luckRng = Math.random;
   let y = 0, vy = 0, grounded = true, holdT = 0, holding = false, launchT = 0;
   let airLeft = 0, thrusting = false, dead = false, deadT = 0, won = false;
   let shake = 0, flash = 0, nearMiss = 0, lastSkipT = -9;
@@ -297,9 +306,12 @@ export function createGame(stage) {
    *  asked while the panel is up and again before the next one starts. `mine` marks the row this
    *  run wrote, so the answer does not mean searching five rows twice. */
   function paintBoards(mine) {
+    // The panel shows one partition at a time: the all-time boards, or - while the daily is
+    // armed - the boards of today's seed. Rows of the other partition never leak in.
+    const day = dailyOn ? today() : '';
     const draw = (node, kind, value, marks) => {
       node.innerHTML = '';
-      for (const r of board(kind)) {
+      for (const r of board(kind, BOARD, day)) {
         const li = document.createElement('li');
         li.innerHTML = `<b>${value(r)}</b>` + (marks && r.won ? '<i>SPACE</i>' : '') +
           (r.id === mine ? '<em>NEW</em>' : '') + `<span>${r.jumper}</span>`;
@@ -311,7 +323,9 @@ export function createGame(stage) {
     // it is what ended the run. On the score board the same fact is not visible in the number.
     draw(el.bScore, 'score', (r) => r.score, true);
     draw(el.bHeight, 'height', (r) => `${r.height} m`, false);
-    el.boards.style.display = board('score').length ? 'flex' : 'none';
+    el.bScoreH.textContent = day ? 'Top score today' : 'Top score';
+    el.bHeightH.textContent = day ? 'Top height today' : 'Top height';
+    el.boards.style.display = board('score', BOARD, day).length ? 'flex' : 'none';
   }
 
   /**
@@ -388,7 +402,7 @@ export function createGame(stage) {
     char.group.rotation.set(0, 0, 0);
     char.group.position.set(0, 0, 0);
     el.title.innerHTML = 'BOING<span>GARDENS</span>';
-    el.tag.textContent = 'One button. One rope. All the way to space.';
+    el.tag.textContent = titleTag();
     el.go.textContent = goText();
     el.stats.style.display = 'none';
     paintBoards();   // the boards are the last thing a finished run leaves on screen
@@ -436,6 +450,7 @@ export function createGame(stage) {
     const row = addRun({
       score: u.score, height: Math.floor(u.altMax), skips: u.skips,
       level: u.level, won: win, jumper: who().name,
+      daily: dailyOn ? today() : '',
     });
     el.sSkips.textContent = u.skips;
     el.sAlt.textContent = `${Math.floor(u.altMax)}m`;
@@ -490,7 +505,7 @@ export function createGame(stage) {
   function levelUp() {
     state = 'draft';
     sfx.level();
-    offerCards = drawCards(u, u.offer);
+    offerCards = drawCards(u, u.offer, draftRng);
     el.row.innerHTML = '';
     offerCards.forEach((c, i) => {
       const n = (u.levels[c.id] ?? 0);
@@ -610,6 +625,46 @@ export function createGame(stage) {
     setCharacter(ROSTER[(i + 1) % ROSTER.length].id);
     freshRun();     // same reason as in pickChar
   }
+
+  // ---------------- the daily ----------------
+  // Not a second game but a second way to start this one: while armed, the draft and the
+  // crits stream from a seed the UTC day hands out (daily.js), so the puzzle on screen is
+  // the puzzle everyone else is solving today, and the rows land on today's boards rather
+  // than the all-time ones. Two streams, not one: a shared stream would let a player's own
+  // crits move the draft's cursor, and then two players who picked the same cards would
+  // still be handed different offers - the puzzle would be shared only by luck, which is
+  // the wrong word for this feature.
+  const seedLuck = () => {
+    const day = dailyOn ? today() : '';
+    draftRng = day ? dailyRng(`${day}#draft`) : Math.random;
+    luckRng = day ? dailyRng(`${day}#luck`) : Math.random;
+  };
+
+  /** The chip and the title tag say in one place whose luck the next run draws on. The
+   *  refusal is the swap rule (cycleCharacter): a live run cannot change the luck it was
+   *  born with, so D does nothing while the rope is turning - and anywhere the game is
+   *  merely waiting, re-seeding changes nothing that has already happened, because nothing
+   *  has. */
+  function setDaily(on) {
+    if (paused || state === 'run' || state === 'draft') return;
+    if (dailyOn === on) return;
+    dailyOn = on;
+    seedLuck();
+    paintDaily();
+    paintBoards();
+    if (state === 'title') el.tag.textContent = titleTag();
+  }
+  const toggleDaily = () => setDaily(!dailyOn);
+
+  function paintDaily() {
+    el.daily.classList.toggle('on', dailyOn);
+    el.daily.innerHTML = dailyOn
+      ? `DAILY ${today()}`
+      : '<span class="kbd">D</span><span class="tch">TAP</span> &mdash; daily run';
+  }
+  const titleTag = () => dailyOn
+    ? `DAILY ${today()} - one draft for everyone today, on today's boards`
+    : 'One button. One rope. All the way to space.';
 
   // boot: the look and the label; resetRun() below seeds the run numbers, once
   // charId exists for freshRun to ask who is jumping
@@ -907,8 +962,9 @@ export function createGame(stage) {
               if (y < 0.12) nearMiss = 0.25;
               // A crit rolls on the skip itself, not on the shape of the hop: any skip that
               // counts can double, so luck lands anywhere in a run and buying the chance reads as
-              // fortune rather than as a different way to jump.
-              const crit = Math.random() < u.critChance;
+              // fortune rather than as a different way to jump. In a daily run the roll comes off
+              // the day's own stream, so fortune is at least the same fortune (daily.js).
+              const crit = luckRng() < u.critChance;
               u.xp += crit ? 2 : 1;
               if (crit) critFlash();
               sfx.skip(u.skips);
@@ -1050,7 +1106,7 @@ export function createGame(stage) {
 
   return {
     renderer, scene, camera, step, render, resize, press, release, pick, setTouchUI,
-    setPause, togglePause, setCharacter, cycleCharacter, showSelect,
+    setPause, togglePause, setCharacter, cycleCharacter, showSelect, setDaily, toggleDaily,
     get state() { return state; },
     get rig() { return char.rig; },
     get debug() {
@@ -1069,7 +1125,7 @@ export function createGame(stage) {
           Math.round(char.group.rotation.z * 100) / 100, Math.round(char.group.rotation.x * 100) / 100],
         settle: ropes.ropes.filter((r) => r.active).map((r) => Math.round(r.settle * 100) / 100),
         xp: Math.round(u.xp * 10) / 10, xpNeed: u.xpNeed, crit: u.critChance, ropesMax: u.ropesMax,
-        score: u.score, won,
+        score: u.score, won, daily: dailyOn ? today() : '',
       };
     },
     /** drive the game from a script (used for automated checks) */

@@ -35,6 +35,7 @@ One button does everything: space / up / W / click / tap.
 | M       | mute                                                     |
 | P / Esc | pause, or resume                                           |
 | C       | swap jumper, but only while nothing is in motion             |
+| D       | arm or disarm the daily run, but only while nothing is in motion       |
 
 A run ends one of two ways: a rope reaches the bottom of its sweep while a foot is still on the
 dirt, or she gets to 260 m, which ends it as a win (`game.js:WIN_H`, and its own section below).
@@ -86,8 +87,8 @@ page says TAP ANYWHERE and TAP A CARD instead of PRESS SPACE and PRESS 1 / 2 / 3
 
 The pointer listener lives on the *window*, not on `#stage`: the title and draft
 overlays cover the canvas, so a tap on them never reached the stage and the game
-could not be started by touch at all. `#mute` and `.card` are excluded by target,
-or muting would also be a jump. Layout follows `(pointer: coarse), (max-width:
+could not be started by touch at all. `#mute`, `#daily` and `.card` are excluded by target, or
+muting - or arming the daily - would also be a jump. Layout follows `(pointer: coarse), (max-width:
 720px)` for stacked cards and `(max-height: 520px)` for landscape, with
 `env(safe-area-inset-*)` on every edge element under `viewport-fit=cover`.
 
@@ -280,10 +281,34 @@ a board cannot lose the record it is showing. The row this run wrote is marked `
 ended in a win is marked `SPACE` on the score board, and not on the height board, where the number
 already says it.
 
-That is everything that is remembered. The pick of jumper still is not saved - every opening frame is
-the roster's first row - and the one number this used to keep, the best skip count, is gone: skips are
-what raise a level rather than what a run is remembered by, and once there are two boards the number
-has nowhere to be shown, so the first touch of storage removes the key that held it.
+That is everything that is remembered. The pick of jumper and the armed daily are not saved - every
+opening frame is the roster's first row and an ordinary run - and the one number this used to keep,
+the best skip count, is gone: skips are what raise a level rather than what a run is remembered
+by, and once there are two boards the number has nowhere to be shown, so the first touch of
+storage removes the key that held it.
+
+## The daily run
+
+Press `D`, or the chip on the title panel, and the next run stops rolling its own luck: the draft
+and the crit roll stream from a seed the calendar day hands out (`daily.js`), so the puzzle in
+front of you is the puzzle everyone else is solving today, and a cruel offer is cruel for everyone.
+The date is the whole protocol - nothing is fetched and nothing is agreed between machines - which
+is why it is UTC: a day that rolled at someone else's midnight would be a different board for a
+reason no player could see.
+
+Two streams split the seed rather than one, because one stream would couple the two things the day
+is meant to hold fixed: every crit rolled would move the draft's cursor, and two players who picked
+the same cards would drift onto different offers. Split, the offers depend only on the picks and the
+luck only on the skips, which is what makes the comparison about play instead of about who happened
+to get lucky in what order.
+
+Arming is refused while a run is live - a run cannot change the luck it was born with, the same rule
+the jumper swap follows (`cycleCharacter`) - and it is not remembered across loads, like the pick of
+jumper: an opened page is ordinary again until someone presses `D`. A daily row is otherwise an
+ordinary row - score, height, the `NEW` and `SPACE` marks, the one storage key and the one trim rule
+- except that its boards are cut to its own day and the stamp doubles as its expiry: once the date
+stops matching today, no board can show the row, and the next finished run drops it rather than
+keeping rows nothing can draw.
 
 ## Staying clear of anyone's IP
 
@@ -333,6 +358,7 @@ has nowhere to be shown, so the first touch of storage removes the key that held
 | `cards.js` | `FUEL_S` | seconds of burn per Propeller Braid, so the card's number is the tank |
 | `roster.js` | `ROSTER` | the five jumpers: look and blurb, and no numbers of their own |
 | `records.js` | `BOARD`, `KEEP` | rows per board, and rows kept; kept rows are trimmed by rank, never by age |
+| `daily.js` | the day string | the daily's seed and expiry: the UTC date, hashed once per stream |
 | `index.html` | `src/main.js?v=` | the entry's cache version: bump it to the commit you ship when anything under `src/` changes |
 
 ## Checks
@@ -466,3 +492,12 @@ held the fall to two fifths of gravity and the panel came up at the 4.6 s ceilin
 `{v:1,runs:[…]}` after every case; a machine holding only the old `boing-gardens-best` key came up
 with that key gone and no boards drawn at all; and forty synthetic runs left twenty-four with the top
 of both boards still in them.
+
+The daily was read as two machines on the same day should read it: the same scripted player - pick
+slot 1, hop the beat off the rope angles the collision code itself reads - was played twice from two
+fresh page loads, and the two drafts were identical to the card across all six drafts, four-card
+offers included. The rows agreed with what the boards claimed: a finished daily run wrote
+`daily: 2026-12-03`, the title's boards retitled to `Top score today` and showed only that row, and
+the ordinary board of the same machine showed neither it nor anything daily. A planted row stamped
+`2001-01-01` was gone after the next finished run, and an armed run could not be re-armed mid-sweep
+nor stay armed through a reload.
