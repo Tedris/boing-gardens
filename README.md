@@ -32,7 +32,7 @@ One button does everything: space / up / W / click / tap.
 | Release | let the arc fall                                         |
 | 1 / 2 / 3 | pick a card during a level-up (on touch, tap the card)   |
 | 1 – 5     | pick a jumper on the roster panel (on touch, tap the card)   |
-| M       | mute                                                     |
+| M       | mute - the sfx and the song both                          |
 | P / Esc | pause, or resume                                           |
 | C       | swap jumper, but only while nothing is in motion             |
 | D       | arm or disarm the daily run, but only while nothing is in motion       |
@@ -185,7 +185,8 @@ is what keeps it readable at any rope count or height:
   where she is going. Every run begins in `startRun()`, which clears stats *and* the dead flag:
   a run that inherits the last one's death cannot end, because `trip()` refuses to kill a run
   already marked dead.
-- `audio.js` — synthesised: envelopes on oscillators plus filtered noise. No files.
+- `audio.js` — synthesised: envelopes on oscillators plus filtered noise. No files. The song
+  engine (`music.js`) rides the same synthesizer on its own bus, with the sweep as its clock.
 
 The only soft parts left are the bob strands, one scarf and one body spring
 (`character.js:J`): blocks do not jiggle, so the acting is silhouette - squash, tuck, lean, hair.
@@ -310,6 +311,32 @@ ordinary row - score, height, the `NEW` and `SPACE` marks, the one storage key a
 stops matching today, no board can show the row, and the next finished run drops it rather than
 keeping rows nothing can draw.
 
+## The song is the sweep
+
+The rope already turns at a beat - one skip per rope per revolution - so the music has no tempo
+of its own: its grid IS the sweep. One beat per revolution, a bar line every four revolutions,
+and every downbeat lands on a rope pass because the rope's own clock is what counts them
+(`music.js`). That is why a faster build plays the song faster with no code in the music knowing
+a card exists - Whip Faster measures ×1.14 on the sweep and the song measures ×1.14 on the beat,
+off the same number - and why the song cannot drift out of time with the player: there is only
+one clock, and it is the rope's.
+
+Songs are data, not files, so the no-files claim survives: a song is a list of bars, a bar a
+list of notes, a note a beat position, a pitch in semitones from A3, a length in beats and a
+voice. The voices are synthesized in the same oscillator-plus-envelope family as the sfx, on
+their own bus, so a song is a few dozen lines of numbers you can write like chord charts. The
+one that ships is a placeholder - "Garden Pulse", four bars of A minor pentatonic built to sit
+under the sweep rather than over it, the pulse being the rope doubled - and replacing it is
+editing one array.
+
+The performance is the intensity, not the composition: the song never changes, but how much of
+it is allowed to be heard does. The streak - skips since the last rope she lost, the same
+number the multiplier ladder reads - decides how many layers play, so a lost rope drops the
+arrangement back to the pulse along with the streak, and the two read as one event heard
+twice. A pause freezes the sweep and the song freezes with it: scheduling is measured forward
+from the sweep's angle, so a frozen sweep schedules nothing new and the notes already placed
+ring out and stop. Mute stops the scheduling as well as the volume.
+
 ## Staying clear of anyone's IP
 
 - Name, character design, palette, UI copy and card names are original. She has a teal bob
@@ -359,6 +386,7 @@ keeping rows nothing can draw.
 | `roster.js` | `ROSTER` | the five jumpers: look and blurb, and no numbers of their own |
 | `records.js` | `BOARD`, `KEEP` | rows per board, and rows kept; kept rows are trimmed by rank, never by age |
 | `daily.js` | the day string | the daily's seed and expiry: the UTC date, hashed once per stream |
+| `music.js` | the song data | bars of notes in beats and semitones, and the layers an intensity unlocks - the placeholder loop and the format a real song drops into |
 | `index.html` | `src/main.js?v=` | the entry's cache version: bump it to the commit you ship when anything under `src/` changes |
 
 ## Checks
@@ -501,3 +529,15 @@ offers included. The rows agreed with what the boards claimed: a finished daily 
 the ordinary board of the same machine showed neither it nor anything daily. A planted row stamped
 `2001-01-01` was gone after the next finished run, and an armed run could not be re-armed mid-sweep
 nor stay armed through a reload.
+
+The song was read off the audio clock rather than the air: oscillators were counted and their
+frequencies recorded as they ended, across a driven run and a muted one. The driven run's ended
+frequencies split cleanly into the song's pentatonic set - 110, 131, 220, 262, 330, 440, 523,
+659, 784, the pulse, bass, arpeggio and lead appearing as the streak unlocked them - and the sfx
+family: the boing's ramp tail, the land thud, one skip blip per skip, the pick. The muted run,
+driven the same way, ended with nothing from the song's set at all. The tempo rode the sweep:
+the beat advanced 0.75 a second at the base cadence and 0.86 after one Whip Faster, the ×1.14
+the card itself carries. A pause froze the oscillator count dead for two seconds - a frozen
+sweep schedules nothing - and a trip stopped the song with the run. The intensity eased from 1
+to 3.97 over the two and a half seconds a pinned streak of 50 was held, and a fresh run started
+back at the pulse rather than inheriting the last run's arrangement.

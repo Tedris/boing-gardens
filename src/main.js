@@ -80,6 +80,7 @@ function toggleMute() {
   muteBtn.dataset.m = m ? '0' : '1';
   muteBtn.innerHTML = m ? '&#9835;' : '&#9835;&#822;';
   sfx.mute(!m);
+  game.setMusicMuted(!m);   // the song stops being scheduled as well as being silenced
 }
 muteBtn.addEventListener('click', (e) => {
   e.stopPropagation();

@@ -2,6 +2,7 @@
 // offline. Everything is short envelopes on oscillators plus filtered noise.
 let ctx = null, master = null, noiseBuf = null, muted = false;
 let liveSrc = null, liveGain = null, whupSrc = null, whupGain = null;
+let musicGain = null;   // the song's own bus, so it can sit under the sfx without ducking them
 
 function ensure() {
   if (ctx) return ctx;
@@ -11,6 +12,9 @@ function ensure() {
   master = ctx.createGain();
   master.gain.value = 0.5;
   master.connect(ctx.destination);
+  musicGain = ctx.createGain();
+  musicGain.gain.value = 0.6;
+  musicGain.connect(master);
 
   const len = ctx.sampleRate * 1.2;
   noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -114,6 +118,11 @@ function tone(freq, dur, { type = 'triangle', gain = 0.2, slide = 0, delay = 0 }
 export const sfx = {
   resume() { const c = ensure(); if (c && c.state === 'suspended') c.resume(); },
   mute(v) { muted = v; if (master) master.gain.value = v ? 0 : 0.5; },
+  // what the music engine needs to place notes on the audio clock: the context
+  // itself (may be null before the first press) and its own bus.
+  ctx: () => ctx,
+  now: () => (ctx ? ctx.currentTime : 0),
+  musicBus: () => { if (!musicGain) ensure(); return musicGain; },
   boing(power = 1) {
     if (!ensure() || muted) return;
     tone(190 + power * 60, 0.2, { slide: 300, gain: 0.16, type: 'triangle' });

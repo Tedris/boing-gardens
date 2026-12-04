@@ -9,6 +9,7 @@ import { ROSTER, byId } from './roster.js';
 import { sfx } from './audio.js';
 import { addRun, board, BOARD } from './records.js';
 import { today, dailyRng } from './daily.js';
+import { createMusic } from './music.js';
 import { C, createPost } from './toon.js';
 
 // The key that takes each card on screen: the number row, then 0, then the key after it. Drawn
@@ -175,6 +176,10 @@ export function createGame(stage) {
   const char = createCharacter();
   scene.add(char.group);
   const ropes = createRopes();
+  // The song, and its one rule: it has no clock of its own. sync() below feeds
+  // it the sweep's angle and speed every frame, so the music's beat IS the
+  // rope's revolution and can never drift out of time with the player.
+  const music = createMusic();
   scene.add(ropes.group);
 
   // ---------------- HUD ----------------
@@ -243,6 +248,8 @@ export function createGame(stage) {
       levels: {}, skips: 0, score: 0, level: 1, xp: 0, xpNeed: 0, critChance: CRIT_BASE,
       alt: 0, altMax: 0, sinceSkip: 0, streak: 0, fall: '',
     });
+    music.stop();   // every road back to a run starts from silence: the panel, the roster, the title
+    music.setIntensity(1);   // and from the pulse alone: the streak resets here, so the arrangement must too
     // the numbers are the same for every jumper; only the cards ever move them
     u.xpNeed = levelGap();   // the first threshold, off the sweep rate
     y = 0; vy = 0; grounded = true; holdT = 0; holding = false; launchT = 0;
@@ -447,6 +454,7 @@ export function createGame(stage) {
   function endRun(win) {
     deadT = 0;
     state = 'over';
+    music.stop();
     const row = addRun({
       score: u.score, height: Math.floor(u.altMax), skips: u.skips,
       level: u.level, won: win, jumper: who().name,
@@ -778,6 +786,7 @@ export function createGame(stage) {
         state = 'run';
         hint('');
         ropes.reset();
+        music.start();
         sfx.whoosh();
         // Starting the rope and leaving her standing makes the player tap again half a second
         // later, mid-launch, so one press starts the sweep and takes off and the run begins on
@@ -926,6 +935,13 @@ export function createGame(stage) {
       ropeBottom = ropes.update(state === 'run' || state === 'over' ? dt : 0, {
         hands, speed, length: ROPE_A, ground: 0, live: u.live, time,
       });
+      // The song follows the sweep, and the sweep's speed is the tempo: a faster
+      // build plays the same bars faster because the grid is the rope's own
+      // clock. Intensity is the streak - skips since the last rope she lost -
+      // so a lost rope drops the arrangement back to the pulse along with the
+      // multiplier, and the two read as the same event heard twice.
+      music.sync(ropes.ropes[0].theta, state === 'run' ? u.ropeSpeed : 0, sfx.now());
+      if (state === 'run') music.setIntensity(1 + Math.min(3, Math.floor(u.streak / 15)));
       // The braid's charge is refilled once a revolution, and at the TOP of the sweep - half a
       // turn before any rope reaches her feet (game.js:IGNITE). Refreshing it at the bottom would
       // put the charge and the window in the same frame, which hands the fuel to anyone mashing
@@ -1107,6 +1123,7 @@ export function createGame(stage) {
   return {
     renderer, scene, camera, step, render, resize, press, release, pick, setTouchUI,
     setPause, togglePause, setCharacter, cycleCharacter, showSelect, setDaily, toggleDaily,
+    setMusicMuted: (v) => music.setMuted(v),
     get state() { return state; },
     get rig() { return char.rig; },
     get debug() {
@@ -1126,6 +1143,9 @@ export function createGame(stage) {
         settle: ropes.ropes.filter((r) => r.active).map((r) => Math.round(r.settle * 100) / 100),
         xp: Math.round(u.xp * 10) / 10, xpNeed: u.xpNeed, crit: u.critChance, ropesMax: u.ropesMax,
         score: u.score, won, daily: dailyOn ? today() : '',
+        // the song's own read of itself: playing, which layers are allowed, and
+        // where in the loop it thinks it is - the checks read this, not the air.
+        music: music.state(),
       };
     },
     /** drive the game from a script (used for automated checks) */
