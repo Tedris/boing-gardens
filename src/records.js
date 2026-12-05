@@ -70,7 +70,8 @@ function trim(rows) {
  * being touched again, rather than on a timer nobody set.
  */
 export function addRun(row) {
-  const r = { id: Date.now(), score: 0, height: 0, skips: 0, level: 1, won: false, jumper: '', daily: '', ...row };
+  const r = { id: Date.now(), score: 0, height: 0, skips: 0, level: 1, won: false, jumper: '',
+    streak: 0, time: 0, daily: '', ...row };
   runs = load();
   runs = runs.filter((x) => !x.daily || x.daily === today());
   runs.push(r);

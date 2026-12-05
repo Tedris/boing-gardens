@@ -3,12 +3,17 @@
 A one-button jump-rope toy with one goal: 260 metres up, where the air runs out. Original code,
 geometry, shading and sound — nothing in here came from another game.
 
-Run it:
+## Quick start
 
 ```
 python3 -m http.server 8391    # or any static server
 # open http://127.0.0.1:8391/index.html
 ```
+
+No build step, no dependencies beyond the vendored three.js. **Press** to jump over the rope,
+**hold** to go higher; every clean skip scores, and skips level you up into a card draft. A rope
+that catches your foot costs a rope — the last one ends the run. **260 m ends it as a win.**
+`?` lists every key; `D` arms the daily run, one draft for everyone each day.
 
 `vendor/three.module.js` is three.js r170 (MIT), vendored so the page runs offline.
 
@@ -32,10 +37,20 @@ One button does everything: space / up / W / click / tap.
 | Release | let the arc fall                                         |
 | 1 / 2 / 3 | pick a card during a level-up (on touch, tap the card)   |
 | 1 – 5     | pick a jumper on the roster panel (on touch, tap the card)   |
-| M       | mute - the sfx and the song both                          |
+| M       | mute - the sfx and the song both; remembered between visits |
 | P / Esc | pause, or resume                                           |
 | C       | swap jumper, but only while nothing is in motion             |
 | D       | arm or disarm the daily run, but only while nothing is in motion       |
+| R       | after a run ends: straight back in with the same jumper, skipping the roster |
+| H       | high contrast; remembered between visits                   |
+| ?       | the panel that lists every key; a tap or Esc closes it, and a live run pauses while it is up |
+
+The mute state and the high-contrast setting are the two things the page remembers, under
+`boing-gardens-prefs` in localStorage; both also have corner buttons, so a phone has them too.
+`prefers-reduced-motion` is honoured: camera shake, the screen flash and the landing dust scale
+to nothing while the gameplay itself is untouched, and the CSS animations drop their movement
+the same way. On touch machines the beats that matter - takeoff, a lost rope, a wipeout, a win -
+buzz through the Vibration API where the device has a motor.
 
 A run ends one of two ways: a rope reaches the bottom of its sweep while a foot is still on the
 dirt, or she gets to 260 m, which ends it as a win (`game.js:WIN_H`, and its own section below).

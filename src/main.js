@@ -18,13 +18,22 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (PRESS.has(e.code)) {
     e.preventDefault();
+    // with the help panel up, the jump key closes it instead of jumping underneath
+    if (helpOpen()) { toggleHelp(false); return; }
     if (!pressed) { pressed = true; game.press(); }
+  } else if (e.key === '?' || (e.code === 'Slash' && e.shiftKey)) {
+    toggleHelp();
   } else if (SLOT.includes(e.code)) {
     game.pick(SLOT.indexOf(e.code));
   } else if (e.code === 'KeyM') {
     toggleMute();
+  } else if (e.code === 'KeyH') {
+    toggleContrast();
+  } else if (e.code === 'KeyR') {
+    game.quickRestart();
   } else if (e.code === 'KeyP' || e.code === 'Escape') {
-    togglePause();
+    if (e.code === 'Escape' && helpOpen()) toggleHelp(false);
+    else togglePause();
   } else if (e.code === 'KeyC') {
     game.cycleCharacter();
   } else if (e.code === 'KeyD') {
@@ -40,10 +49,13 @@ addEventListener('keyup', (e) => {
 // title or on the backdrop never reached #stage - with the listener on the
 // stage, a touch-only machine could not start a run at all.
 // #daily is a control and not the one button: arming the daily must never also start a run.
-const isControl = (t) => !!(t && t.closest && t.closest('#mute, #pause, #swap, #daily, .card'));
+// #help joins the list for the same reason: a tap on the panel that lists the controls
+// closes it, and must not also be a jump underneath.
+const isControl = (t) => !!(t && t.closest && t.closest('#mute, #pause, #swap, #contrast, #daily, #help, .card'));
 const down = (e) => {
   if (e.pointerType === 'touch') game.setTouchUI(true);
   if (e.button !== undefined && e.button > 0) return;
+  if (helpOpen()) { toggleHelp(false); return; }
   if (isControl(e.target)) return;
   game.press();
 };
@@ -58,6 +70,7 @@ if (window.PointerEvent) {
 } else {
   addEventListener('touchstart', (e) => {
     game.setTouchUI(true);
+    if (helpOpen()) { toggleHelp(false); return; }
     if (!isControl(e.target)) game.press();
   }, { passive: true });
   addEventListener('touchend', up);
@@ -74,18 +87,73 @@ document.addEventListener('visibilitychange', () => {
 // stop the page from scrolling / long-press selecting on touch
 addEventListener('contextmenu', (e) => e.preventDefault());
 
-const muteBtn = document.getElementById('mute');
-function toggleMute() {
-  const m = muteBtn.dataset.m === '1';
-  muteBtn.dataset.m = m ? '0' : '1';
-  muteBtn.innerHTML = m ? '&#9835;' : '&#9835;&#822;';
-  sfx.mute(!m);
-  game.setMusicMuted(!m);   // the song stops being scheduled as well as being silenced
+// Settings that outlive the page: mute and high contrast are both remembered, so a player
+// who mutes once does not mute again on every visit. One key, one object, best-effort:
+// private windows and full storages throw, and a setting that will not save is a setting
+// that lasts until the tab closes, which is still better than one lost every time.
+const PREF_KEY = 'boing-gardens-prefs';
+let prefs = {};
+try { prefs = JSON.parse(localStorage.getItem(PREF_KEY)) || {} } catch { prefs = {} }
+function savePrefs() {
+  try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)) } catch { /* lasts until close */ }
 }
+
+const muteBtn = document.getElementById('mute');
+function applyMute(m) {
+  muteBtn.dataset.m = m ? '1' : '0';
+  muteBtn.innerHTML = m ? '&#9835;' : '&#9835;&#822;';
+  sfx.mute(m);
+  game.setMusicMuted(m);   // the song stops being scheduled as well as being silenced
+}
+function toggleMute() {
+  const m = muteBtn.dataset.m !== '1';
+  applyMute(m);
+  prefs.muted = m;
+  savePrefs();
+}
+if (prefs.muted) applyMute(true);
 muteBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   toggleMute();
 });
+
+const contrastBtn = document.getElementById('contrast');
+function applyContrast(on) {
+  document.documentElement.dataset.contrast = on ? '1' : '0';
+  contrastBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+function toggleContrast() {
+  const on = document.documentElement.dataset.contrast !== '1';
+  applyContrast(on);
+  prefs.contrast = on;
+  savePrefs();
+}
+if (prefs.contrast) applyContrast(true);
+contrastBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  toggleContrast();
+});
+
+// The panel that lists the controls, on demand. Opening it pauses a live run - a sweep left
+// turning while the reader looks up the keys would end the run without them - and closing
+// gives the pause back only if this opening was the reason for it, so a run the player had
+// already paused themselves stays paused.
+const helpEl = document.getElementById('help');
+let helpPaused = false;
+const helpOpen = () => helpEl.classList.contains('on');
+function toggleHelp(on) {
+  const want = on === undefined ? !helpOpen() : on;
+  if (want === helpOpen()) return;
+  if (want) {
+    helpPaused = game.state === 'run' || game.state === 'ready';
+    if (helpPaused) game.setPause(true);
+  } else if (helpPaused) {
+    game.setPause(false);
+    helpPaused = false;
+  }
+  helpEl.classList.toggle('on', want);
+  helpEl.setAttribute('aria-hidden', want ? 'false' : 'true');
+}
 
 const pauseBtn = document.getElementById('pause');
 function togglePause() {

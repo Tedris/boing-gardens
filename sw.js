@@ -10,7 +10,7 @@
 //
 // VERSION names the cache. Bump it whenever the file list above changes and the
 // old cache is dropped with it on activate; nothing else depends on it.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = `boing-gardens-${VERSION}`;
 
 // Every file the game loads, in one list, so the precache is the whole app.

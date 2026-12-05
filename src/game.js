@@ -112,6 +112,25 @@ const WIN_H = 260;         // metres
 const FALLS = ['crumple', 'topple', 'sit'];  // the shapes a wipeout can land in, picked at
                                              // random so no two runs end the same way
 
+// Reduced motion: the OS-level preference scales the two impact channels - camera shake and the
+// screen flash - to nothing, and the landing dust stops being thrown. The gameplay itself is
+// untouched: the rope sweep, the arc and the poses are the game, and none of them are decoration.
+// Listened for as well as read once, so a preference changed mid-session takes effect too.
+const reduceMQ = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+let fx = reduceMQ && reduceMQ.matches ? 0 : 1;
+if (reduceMQ && reduceMQ.addEventListener) {
+  reduceMQ.addEventListener('change', (e) => { fx = e.matches ? 0 : 1 });
+}
+
+/** A short buzz on the beats that matter, on the machines that have a motor. Touch only: a desk
+    keyboard has no vibration, and firing the call anyway is wasted battery on a phone reading
+    a desktop UA. Swallowed whole - no motor, no permission, no problem. */
+function haptic(ms) {
+  try {
+    if (document.documentElement.dataset.touch === '1' && navigator.vibrate) navigator.vibrate(ms);
+  } catch { /* no motor: fine */ }
+}
+
 // Framing: a slight three-quarter view, not a flat lay. Dead-on, every box collapses to
 // its front face and the rope sweep stops reading as depth; ~16 degrees of yaw keeps her
 // face legible, shows one side facet of everything, and foreshortens the arc as it turns.
@@ -175,6 +194,9 @@ export function createGame(stage) {
   scene.add(world.group);
   const char = createCharacter();
   scene.add(char.group);
+  // Dust obeys the reduced-motion preference like everything else decorative: with fx at zero
+  // the landings stay silent and still, and only the physics carries the beat.
+  const puff = (...a) => { if (fx) char.puff(...a); };
   const ropes = createRopes();
   // The song, and its one rule: it has no clock of its own. sync() below feeds
   // it the sweep's angle and speed every frame, so the music's beat IS the
@@ -207,6 +229,8 @@ export function createGame(stage) {
     sSkips: document.getElementById('s-skips'),
     sAlt: document.getElementById('s-alt'),
     sScore: document.getElementById('s-score'),
+    sStreak: document.getElementById('s-streak'),
+    sTime: document.getElementById('s-time'),
     boards: document.getElementById('boards'),
     bScore: document.getElementById('b-score'),
     bHeight: document.getElementById('b-height'),
@@ -246,7 +270,7 @@ export function createGame(stage) {
       fuel: 0, fuelMax: 0, live: 0, offer: 3, fallDrag: 1, landEase: 1,
       grace: 0, airJumps: 0, combo: 0, mult: 1, holdLift: HOLD_LIFT, holdMax: HOLD_MAX,
       levels: {}, skips: 0, score: 0, level: 1, xp: 0, xpNeed: 0, critChance: CRIT_BASE,
-      alt: 0, altMax: 0, sinceSkip: 0, streak: 0, fall: '',
+      alt: 0, altMax: 0, sinceSkip: 0, streak: 0, bestStreak: 0, runT: 0, fall: '',
     });
     music.stop();   // every road back to a run starts from silence: the panel, the roster, the title
     music.setIntensity(1);   // and from the pulse alone: the streak resets here, so the arrangement must too
@@ -427,6 +451,14 @@ export function createGame(stage) {
     hint(touchUI ? 'tap to start the rope' : 'press to start the rope');
   }
 
+  /** R: the run that just ended goes straight back in, with the same jumper and the same luck
+      stream. The roster detour is a decision worth making between runs; right after one it is
+      usually just a delay, so the panel offers the retry as the faster path. */
+  function quickRestart() {
+    if (state !== 'over') return;
+    startRun();
+  }
+
   const STUMBLE_VY = JUMP_V * 0.75;   // lands a beat before the sweep comes round
 
   /** A trip with more than one rope in hand costs a rope, not the run. The sweep
@@ -443,6 +475,7 @@ export function createGame(stage) {
     char.bump(-1.4, 0.5);
     // not sfx.fail(): that is the death sound, and this run is still going
     sfx.whoosh(); sfx.land(9);
+    haptic(45);
     hint(u.ropes === 1 ? 'last rope' : `${u.ropes} ropes left`);
     hintT = 1.6; lostHint = true;
   }
@@ -458,14 +491,19 @@ export function createGame(stage) {
     const row = addRun({
       score: u.score, height: Math.floor(u.altMax), skips: u.skips,
       level: u.level, won: win, jumper: who().name,
+      streak: u.bestStreak, time: Math.round(u.runT),
       daily: dailyOn ? today() : '',
     });
     el.sSkips.textContent = u.skips;
     el.sAlt.textContent = `${Math.floor(u.altMax)}m`;
     el.sScore.textContent = u.score;
+    el.sStreak.textContent = u.bestStreak;
+    el.sTime.textContent = `${Math.round(u.runT)}s`;
     el.stats.style.display = 'flex';
     paintBoards(row.id);
-    el.go.textContent = goAgainText();
+    // The retry key is named here because the run just ended is the moment it is worth knowing:
+    // R goes straight back in with the same jumper, instead of the roster detour.
+    el.go.textContent = touchUI ? goAgainText() : 'PRESS SPACE FOR THE ROSTER · R TO RETRY';
     el.screen.classList.add('off');
   }
 
@@ -486,6 +524,7 @@ export function createGame(stage) {
     if (fall === 'shock') sfx.zap();
     char.bump(-1.2, 0.6);
     sfx.fail();
+    haptic(90);
     endRun(false);
     el.title.innerHTML = 'WIPE<span>OUT</span>';
     el.tag.textContent = `The rope won that one. ${u.score} points.`;
@@ -503,6 +542,7 @@ export function createGame(stage) {
     flash = 0.9;
     sfx.win();
     char.bump(0.7, 0.3);
+    haptic(25);
     endRun(true);
     el.title.innerHTML = 'SPACE<span>REACHED</span>';
     el.tag.textContent = `Out of the atmosphere at ${WIN_H} m. ${u.score} points.`;
@@ -801,9 +841,11 @@ export function createGame(stage) {
         airLeft = u.airJumps;
         sfx.boing(1);
         char.bump(1);
-        char.puff(0, 0.05, 0.1, 0.9);
+        puff(0, 0.05, 0.1, 0.9);
+        haptic(12);
       }
     } else if (state === 'run') {
+      u.runT += dt;   // the clock the end panel reports; pausing stops it, which is the truth
       // A press a few frames before the landing is the jump she meant, so it is replayed here,
       // on the frame she is back on the dirt. It cannot buy her a rope: she still had to be off the
       // floor when the sweep came round, and all the buffer fixes is reading early timing as no
@@ -820,7 +862,8 @@ export function createGame(stage) {
           airLeft = u.airJumps;
           sfx.boing(1);
           char.bump(0.9);
-          char.puff(0, 0.05, 0.1, 0.7);
+          puff(0, 0.05, 0.1, 0.7);
+          haptic(12);
         } else if (airLeft > 0 && vy < u.jumpV * 0.8) {
           // A hop is a hop: it replaces the fall instead of adding to the hop before it. Summed,
           // twenty copies of Second Wind and a mashing thumb made an ascent no descent can come
@@ -830,6 +873,7 @@ export function createGame(stage) {
           vy = u.jumpV * 0.8;
           sfx.whoosh();
           char.bump(0.7);
+          haptic(8);
         } else bufferT = BUFFER;
         // The braid drinks the beat, and only the beat: one press a revolution, and only as a rope
         // passes under her feet. Holding the key through a climb therefore pays a fraction of what
@@ -873,7 +917,7 @@ export function createGame(stage) {
           if (u.thrust > 0) u.fuel = u.fuelMax;
           sfx.land(impact * u.landEase);
           char.bump(-impact * 0.075, 0.12);
-          char.puff(0.0, 0.06, 0.15, 1.1);
+          puff(0.0, 0.06, 0.15, 1.1);
           shake = Math.min(0.5, impact * 0.03);
         }
         vy = 0;
@@ -897,7 +941,7 @@ export function createGame(stage) {
           if (won && before < -6) {
             sfx.land(Math.min(16, -before));
             char.bump(-1.1, 0.18);
-            char.puff(0, 0.06, 0.15, 1.2);
+            puff(0, 0.06, 0.15, 1.2);
             shake = 0.5;
           }
           y = 0; vy = 0; grounded = true;
@@ -971,6 +1015,7 @@ export function createGame(stage) {
             if (clear) {
               u.skips++;
               u.streak++;
+              if (u.streak > u.bestStreak) u.bestStreak = u.streak;
               u.score = Math.round(u.score + multiplier());
               lastSkipT = time;
               // the rope rides her hands, so its gap to her feet is a constant;
@@ -1075,8 +1120,8 @@ export function createGame(stage) {
     // The camera itself only twitches a little; the rest of the impact goes to the
     // post pass, where a shake moves whole pixels instead of sliding the view.
     camPos.set(
-      camZ * Math.tan(CAM_YAW) + Math.sin(time * 47) * shake * 0.05,
-      camY + CAM_LIFT + Math.sin(time * 61) * shake * 0.04,
+      camZ * Math.tan(CAM_YAW) + Math.sin(time * 47) * shake * 0.05 * fx,
+      camY + CAM_LIFT + Math.sin(time * 61) * shake * 0.04 * fx,
       camZ,
     );
     camera.position.copy(camPos);
@@ -1092,18 +1137,24 @@ export function createGame(stage) {
     // stops reflecting anything. The sky colour comes from the world, which owns
     // the altitude bands, so the two can never disagree about what height this is.
     const space = THREE.MathUtils.smoothstep(camY, 60, 260);
-    if (world.skyColor) {
+    // Written only when they actually change. The sky lerps over 200 m of climb and the fog
+    // tracks the eye, so on most frames both land within a rounding step of where they are;
+    // a uniform upload per frame for a change nothing can see is the cheapest thing here to
+    // skip. The epsilon is a hundredth of a colour channel and a centimetre of haze.
+    if (world.skyColor && !scene.fog.color.equals(world.skyColor)) {
       scene.background.copy(world.skyColor);
       scene.fog.color.copy(world.skyColor);
     }
     // Haze is eye-measured, so the clear zone travels with the real distance to her,
     // which the yaw makes longer than camZ. She stays readable at any height; the world
     // keeps dissolving behind her. `eye` is the one the framing measured above.
-    scene.fog.near = eye + 1;
-    scene.fog.far = eye + 14 - space * 5;
+    const fogNear = eye + 1;
+    const fogFar = eye + 14 - space * 5;
+    if (Math.abs(scene.fog.near - fogNear) > 0.01) scene.fog.near = fogNear;
+    if (Math.abs(scene.fog.far - fogFar) > 0.01) scene.fog.far = fogFar;
 
     world.update(dt, time, camPos.y, u.live > 0 ? 1 : 0);
-    el.flash.style.opacity = flash * 0.55;
+    el.flash.style.opacity = flash * 0.55 * fx;
     paintHud();
     pressEdge = false;
   }
@@ -1117,12 +1168,13 @@ export function createGame(stage) {
 
   /** The only draw path: scene into the 240-row buffer, buffer to the canvas. */
   function render() {
-    look.render(scene, camera, shake * 2.2);
+    look.render(scene, camera, shake * 2.2 * fx);
   }
 
   return {
     renderer, scene, camera, step, render, resize, press, release, pick, setTouchUI,
     setPause, togglePause, setCharacter, cycleCharacter, showSelect, setDaily, toggleDaily,
+    quickRestart,
     setMusicMuted: (v) => music.setMuted(v),
     get state() { return state; },
     get rig() { return char.rig; },
@@ -1130,7 +1182,7 @@ export function createGame(stage) {
       return {
         y, vy, grounded, skips: u.skips, ropes: u.ropes, alt: u.altMax,
         speed: u.ropeSpeed, fuel: u.fuel, state, handY: hands[0].y, ropeBottom,
-        holding, thrusting, down, paused, char: charId, cam: camDbg,
+        holding, thrusting, down, paused, char: charId, cam: camDbg, fx,
         phase: ropes.ropes[0].abs,
         // every live rope's geometric angle, not just the first one's and not the clock: a bot
         // times the rope it can see, and the warp (rope.js:warp) sets when each one is at her feet

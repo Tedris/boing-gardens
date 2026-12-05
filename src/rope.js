@@ -28,6 +28,10 @@ const WHIP = 0.42;       // how far the sweep hangs overhead and then snaps thro
                          // untouched - a pass still lands on exactly the instant it used to - and
                          // the hands keep the unwrapped clock, which is what makes the whip read as
                          // the rope's own inertia instead of a stutter.
+const TRAIL = 0.05;       // seconds of sweep the ghost lags behind the real rope. The trail is
+                          // what makes the whip's speed readable at a glance: the danger window
+                          // is a fraction of a turn, and a faint arc behind the bright one says
+                          // which way it is travelling before the beat lands.
 const JOIN_SETTLE = 1.0;   // turns a rope that has just joined cannot end a run. A rope picked
                            // up mid-sweep arrives inside a rhythm that is already working, and
                            // its first pass is the one that ends the run most often; a turn to
@@ -79,6 +83,10 @@ export function createRopes() {
   // a rope that is still finding its place in the sweep, drawn faint so it is obvious which
   // one you are being let off
   const warming = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, transparent: true, opacity: 0.45 });
+  // the trail: one faint copy of the rope a moment behind the real one. Unlit and fog-free
+  // like the rope itself, and never written to depth, so it can only ever sit under the
+  // brighter arc it trails - a trail that occluded would read as a second, thicker rope.
+  const ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, transparent: true, opacity: 0.16, depthWrite: false });
 
   const ropes = [];
   const dummy = new THREE.Object3D();
@@ -98,8 +106,13 @@ export function createRopes() {
     for (let k = 0; k < K; k++) segs.setColorAt(k, k % 2 ? ca : cb);
     if (segs.instanceColor) segs.instanceColor.needsUpdate = true;
     group.add(segs);
+    // the trail copy: same geometry, one faint material, hidden until the sweep is moving
+    const ghost = new THREE.InstancedMesh(segGeo, ghostMat, K);
+    ghost.frustumCulled = false;
+    ghost.visible = false;
+    group.add(ghost);
     ropes.push({
-      theta: Math.PI, abs: Math.PI, prevAbs: Math.PI, beads: segs, active: false,
+      theta: Math.PI, abs: Math.PI, prevAbs: Math.PI, beads: segs, ghost, active: false,
       radius: 0, offset: 0, crossed: false, settle: 0,
     });
   }
@@ -152,6 +165,9 @@ export function createRopes() {
       const was = r.active;
       r.active = i < n;
       r.beads.visible = r.active;
+      // a rope leaving the sweep takes its trail with it; update() re-shows the ghost on the
+      // next moving frame for the ropes that stay
+      r.ghost.visible = false;
       r.radius = i * fan;
       r.offset = i * step;
       r.theta = clock;
@@ -167,7 +183,9 @@ export function createRopes() {
     }
   }
 
-  function build(rope, theta, hands, A, ground) {
+  // Laid out into `mesh`: the real rope and its ghost are the same arc at two angles, so
+  // both go through one builder and only the angle differs.
+  function build(mesh, rope, theta, hands, A, ground) {
     const hx0 = hands[0].x, hx1 = hands[1].x;
     const hy = (hands[0].y + hands[1].y) * 0.5;
     const hz = (hands[0].z + hands[1].z) * 0.5;
@@ -199,9 +217,9 @@ export function createRopes() {
       dummy.quaternion.copy(GQ);
       dummy.scale.set(R, len * 1.06, R);
       dummy.updateMatrix();
-      rope.beads.setMatrixAt(i, dummy.matrix);
+      mesh.setMatrixAt(i, dummy.matrix);
     }
-    rope.beads.instanceMatrix.needsUpdate = true;
+    mesh.instanceMatrix.needsUpdate = true;
     // clamp to the floor: a real rope lies down rather than passing through it
     return Math.max(hy - rad, ground + 0.014);
   }
@@ -230,8 +248,17 @@ export function createRopes() {
         r.prevAbs = r.abs;
         r.theta = clock;
         r.abs = warp(clock + r.offset);
-        const bottom = build(r, r.abs, hands, length, ground);
+        const bottom = build(r.beads, r, r.abs, hands, length, ground);
         lowest = Math.min(lowest, bottom);
+        // The trail: the same arc a moment ago, faint, and only while the sweep is moving -
+        // parked between runs there is nothing to trail, and a frozen ghost would read as
+        // a second rope lying on the dirt.
+        if (speed > 0) {
+          r.ghost.visible = true;
+          build(r.ghost, r, r.abs - speed * TRAIL, hands, length, ground);
+        } else {
+          r.ghost.visible = false;
+        }
 
         // wrapped past the bottom of the sweep? offsets must count, or a rope
         // would report its crossing a different instant than its geometry crosses

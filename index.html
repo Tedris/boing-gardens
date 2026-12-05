@@ -51,7 +51,7 @@
   /* explicit layers: an accelerated canvas with z-index:auto can drift above the
      DOM panels depending on the compositor, which puts her through the text */
   #stage{position:fixed;inset:0;z-index:0;touch-action:none}
-  #skips,#pill,#xp,#owned,#alt,#hint,#mute,#pause,#swap{z-index:5}
+  #skips,#pill,#xp,#owned,#alt,#hint,#mute,#pause,#swap,#contrast{z-index:5}
   #flash{z-index:8}
   /* the pixel pass happens in WebGL at 240 rows; the browser must not smooth it away */
   #stage canvas{display:block;width:100%;height:100%;touch-action:none;image-rendering:pixelated}
@@ -259,7 +259,7 @@
     animation:blink 1.6s steps(2,end) infinite;
   }
   @keyframes blink{50%{opacity:.4}}
-  #screen .stats{display:flex;gap:44px;justify-content:center;margin-top:28px}
+  #screen .stats{display:flex;gap:30px;justify-content:center;margin-top:28px;flex-wrap:wrap}
   #screen .stats div{font-size:10px;letter-spacing:.24em;text-transform:uppercase;color:var(--label)}
   #screen .stats b{display:block;margin-top:7px;font-size:22px;font-weight:500;color:var(--value)}
   #s-score{color:var(--accent)}
@@ -288,18 +288,21 @@
     letter-spacing:.02em;color:var(--label);opacity:.85;
   }
 
-  /* the three corner buttons: all are excluded from the tap-anywhere jump by
+  /* the four corner buttons: all are excluded from the tap-anywhere jump by
      main.js, so hitting one is never also a hop */
-  #mute,#pause,#swap{
+  #mute,#pause,#swap,#contrast{
     position:fixed;bottom:calc(3.4vh + env(safe-area-inset-bottom));
     width:var(--ctl);height:var(--ctl);display:grid;place-items:center;padding:0;
     background:var(--panel);border:1px solid var(--line);color:var(--value);
     font:500 13px/1 system-ui,sans-serif;cursor:pointer;
   }
-  #mute:hover,#pause:hover,#swap:hover{border-color:var(--hi)}
+  #mute:hover,#pause:hover,#swap:hover,#contrast:hover{border-color:var(--hi)}
   #mute{right:calc(2.4vw + env(safe-area-inset-right))}
   #pause{right:calc(2.4vw + env(safe-area-inset-right) + var(--ctl) + 10px);letter-spacing:-.04em}
   #swap{right:calc(2.4vw + env(safe-area-inset-right) + 2 * (var(--ctl) + 10px));font-size:15px}
+  #contrast{right:calc(2.4vw + env(safe-area-inset-right) + 3 * (var(--ctl) + 10px));font-size:15px}
+  /* the pressed state is the only tell on a phone, where the glyph alone is a shape */
+  #contrast[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
 
   /* physics is frozen behind this, so it is a state, not a menu */
   #paused{
@@ -321,6 +324,58 @@
     position:fixed;inset:0;pointer-events:none;opacity:0;
     background:radial-gradient(60% 60% at 50% 55%,rgba(232,230,221,.5),transparent 70%);
   }
+
+  /* ---- help: the list of controls, on demand (?) ---- */
+  /* Above every panel it can cover: the roster and the draft are z-7, the title z-6, and
+     the help has to be the last word while it is up. A tap anywhere closes it (main.js),
+     so the backdrop is not decoration - it is the close button. */
+  #help{
+    position:fixed;inset:0;display:none;place-items:center;z-index:9;
+    background:rgba(8,12,18,.9);
+  }
+  #help.on{display:grid}
+  #help .panel{
+    max-width:min(92vw,500px);background:var(--panel);border:1px solid var(--line);
+    padding:24px 28px;
+  }
+  #help h2{font-size:11px;font-weight:500;letter-spacing:.36em;color:var(--label);margin-bottom:8px}
+  #help .keys p{
+    display:flex;gap:14px;align-items:baseline;padding:7px 0;
+    border-top:1px solid var(--line);font-size:12px;line-height:1.5;
+  }
+  #help .keys p:first-of-type{border-top:0}
+  #help .keys b{min-width:118px;font-weight:500;color:var(--value);letter-spacing:.06em;white-space:nowrap}
+  #help .keys span{color:var(--body)}
+  #help .foot{margin-top:16px;font-size:10px;letter-spacing:.22em;color:var(--label);text-align:center}
+
+  /* ---- high contrast (H): the same layout, louder ---- */
+  /* Every colour the page draws from goes through these variables, so the override is
+     one block: brighter text, stronger rules, a deeper panel. The canvas is the one
+     thing the variables cannot reach - the stage is drawn at 240 rows and the pixel
+     pass owns its colours - so it gets a filter of its own, and the rope stays the
+     brightest thing on screen because the filter pushes everything, not one colour. */
+  [data-contrast="1"]{
+    --panel:rgba(3,5,9,.95);
+    --line:#5d6d84;
+    --track:#05080d;
+    --label:#cdd6e2;
+    --value:#ffffff;
+    --body:#eceada;
+    --accent:#ff7392;
+    --spin:#c8f4ff;
+  }
+  [data-contrast="1"] #stage canvas{filter:contrast(1.18) saturate(1.12) brightness(1.06)}
+
+  /* ---- reduced motion: the OS preference, honoured in CSS as well as in the engine.
+     The scale-and-fly animations go; the crit keeps a fade, because it is information
+     and a fade carries it without moving anything. ---- */
+  @media (prefers-reduced-motion: reduce){
+    #skips{transition:none}
+    #skips.pop{transform:translateX(-50%)}
+    #crit.on{animation:citfade .62s linear}
+    #xp.up .lvl b{animation:none}
+  }
+  @keyframes citfade{0%{opacity:0}15%{opacity:1}100%{opacity:0}}
 
   /* ---- input mode: game.js sets [data-touch] from the pointer type, and
      main.js flips it the first time a real finger lands ---- */
@@ -457,6 +512,8 @@
         <div>SKIPS<b id="s-skips">0</b></div>
         <div>HEIGHT<b id="s-alt">0m</b></div>
         <div>SCORE<b id="s-score">0</b></div>
+        <div>BEST STREAK<b id="s-streak">0</b></div>
+        <div>TIME<b id="s-time">0s</b></div>
       </div>
       <div class="boards" id="boards" style="display:none">
         <div class="board">
@@ -477,6 +534,26 @@
   <button id="swap" title="swap jumper (C)" aria-label="swap jumper">&#8644;</button>
   <button id="pause" title="pause (P)" aria-label="pause">&#10073;&#10073;</button>
   <button id="mute" title="mute (M)" aria-label="mute">&#9835;</button>
+  <button id="contrast" title="high contrast (H)" aria-label="high contrast" aria-pressed="false">&#9680;</button>
+
+  <div id="help" aria-hidden="true">
+    <div class="panel">
+      <h2>CONTROLS</h2>
+      <div class="keys">
+        <p><b><span class="kbd">SPACE / W / &uarr;</span><span class="tch">TAP</span></b>
+          <span>jump &mdash; hold for height; press as a rope passes to refuel the braid</span></p>
+        <p><b class="kbd">1 &hellip; 9, 0, &minus;</b><span>pick a card on level-up, or a jumper on the roster</span></p>
+        <p><b class="kbd">R</b><span>after a run &mdash; straight back in, same jumper</span></p>
+        <p><b class="kbd">P / ESC</b><span>pause, or resume</span></p>
+        <p><b class="kbd">M</b><span>mute &mdash; remembered between visits</span></p>
+        <p><b class="kbd">H</b><span>high contrast &mdash; remembered between visits</span></p>
+        <p><b class="kbd">C</b><span>swap jumper, when nothing is in motion</span></p>
+        <p><b class="kbd">D</b><span>daily run &mdash; one draft for everyone today</span></p>
+        <p><b class="kbd">?</b><span>this panel</span></p>
+      </div>
+      <p class="foot"><span class="kbd">PRESS ? OR ESC TO CLOSE</span><span class="tch">TAP ANYWHERE TO CLOSE</span></p>
+    </div>
+  </div>
 
   <div id="pick">
     <h2>PICK A JUMPER</h2>
@@ -514,6 +591,6 @@
        src/ changes. Pages serves every file at max-age=600, so without it a page loaded just
        before a deploy can pair this fresh document with a cached entry module. Modules imported
        *by* main.js keep their own ten-minute policy: this closes the HTML-to-entry straddle. -->
-  <script type="module" src="src/main.js?v=e6c3184"></script>
+  <script type="module" src="src/main.js?v=qc-2026-12-05"></script>
 </body>
 </html>
