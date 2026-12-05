@@ -127,5 +127,18 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+// PWA: the worker makes the game offline and installable. Registered on load so
+// boot is never delayed by it, and resolved against this script's own URL so
+// the root-level sw.js is found whatever path the page is served under. Failure
+// is not fatal - the game runs, it just stays online-only - so it is a warning
+// and not the boot channel's business.
+if ('serviceWorker' in navigator) {
+  addEventListener('load', () => {
+    navigator.serviceWorker
+      .register(new URL('../sw.js', import.meta.url))
+      .catch((err) => console.warn('service worker not registered:', err));
+  });
+}
+
 // small surface for automated checks
 window.game = game;

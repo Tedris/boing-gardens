@@ -337,6 +337,33 @@ twice. A pause freezes the sweep and the song freezes with it: scheduling is mea
 from the sweep's angle, so a frozen sweep schedules nothing new and the notes already placed
 ring out and stop. Mute stops the scheduling as well as the volume.
 
+## Installed as an app
+
+The page is a PWA: a manifest, icons and a service worker, and nothing else changes about
+how the game is played or served.
+
+`manifest.webmanifest` names it and asks for `standalone`. The icons are drawn by
+`tools/make_icons.py` - the sweep, the jumper and the spark, in the game's own palette -
+at the sizes the manifest and iOS want; re-run the script after any palette change. The
+PNGs are committed, so the page still needs no build step.
+
+`sw.js` precaches every file the game loads, so a first visit with no network still
+boots, and answers from that cache whenever the network fails. It does not touch
+freshness: responses are stored only for query-less URLs, so the `?v=` query in
+`index.html` still decides what an online visit gets, and a bump always means the
+network's answer, never a stale copy. The cache is named by the worker's `VERSION`,
+which is its one knob: bump it when the precache list changes and the old cache goes
+with it on activate.
+
+`main.js` registers the worker on load, resolved against its own URL, so the root-level
+`sw.js` is found from whatever path the page is served under. A failure to register is a
+warning and not the boot channel's business: the game runs, it just stays online-only.
+
+Installing is the browser's own menu - Chrome, Edge and Android offer the app, iOS adds
+it to the home screen through the `apple-touch-icon` and the `apple-mobile-web-app-*`
+tags. The page already fits a notch (`viewport-fit=cover` and the safe-area insets), so
+standalone mode needed no changes of its own.
+
 ## Staying clear of anyone's IP
 
 - Name, character design, palette, UI copy and card names are original. She has a teal bob
@@ -388,6 +415,8 @@ ring out and stop. Mute stops the scheduling as well as the volume.
 | `daily.js` | the day string | the daily's seed and expiry: the UTC date, hashed once per stream |
 | `music.js` | the song data | bars of notes in beats and semitones, and the layers an intensity unlocks - the placeholder loop and the format a real song drops into |
 | `index.html` | `src/main.js?v=` | the entry's cache version: bump it to the commit you ship when anything under `src/` changes |
+| `sw.js` | `VERSION` | the worker's cache name: bump it when the precache list changes; the old cache is dropped on activate |
+| `tools/make_icons.py` | the palette constants | what the PWA icons are drawn in: re-run after any palette change |
 
 ## Checks
 
@@ -417,6 +446,13 @@ Sweep timing was measured the same way, off the rope angles the collision code i
 the sweep at the top of its turn, one hop at a known frame clears a whole group and the crossings
 land at 40 (one rope), 27 and 40 (two), 26, 33, 40 (three), and 26, 29, 32, 34, 37, 40 (six):
 217-233 ms of spread whatever the count, and skips equal to the number of ropes for that one hop.
+
+The PWA was checked the same way, in a headless browser: the page boots online, the worker
+activates and takes control of the page, its cache holds twenty-one query-less entries
+including the entry module and nothing carrying a `?v=`, and the manifest parses with all
+three icon sizes. With the network cut, a reload boots from the worker's cache and renders
+the title screen over a live scene; back online, a reload boots again. No console errors on
+any of the three visits.
 Before the shared clock the same test put the second rope a quarter turn behind the first - after
 the hop had landed - and could not get three ropes across at all, because each rope kept the lag it
 was parked with while the offsets shrank under it. The hang measures 63% of the descent spent above
