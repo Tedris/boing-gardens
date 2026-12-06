@@ -1177,6 +1177,7 @@ export function createGame(stage) {
     quickRestart,
     setMusicMuted: (v) => music.setMuted(v),
     get state() { return state; },
+    get paused() { return paused; },
     get rig() { return char.rig; },
     get debug() {
       return {

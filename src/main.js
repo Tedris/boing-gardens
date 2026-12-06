@@ -51,7 +51,7 @@ addEventListener('keyup', (e) => {
 // #daily is a control and not the one button: arming the daily must never also start a run.
 // #help joins the list for the same reason: a tap on the panel that lists the controls
 // closes it, and must not also be a jump underneath.
-const isControl = (t) => !!(t && t.closest && t.closest('#mute, #pause, #swap, #contrast, #daily, #help, .card'));
+const isControl = (t) => !!(t && t.closest && t.closest('#mute, #pause, #swap, #contrast, #helpbtn, #daily, #help, .card'));
 const down = (e) => {
   if (e.pointerType === 'touch') game.setTouchUI(true);
   if (e.button !== undefined && e.button > 0) return;
@@ -163,7 +163,7 @@ function togglePause() {
 /** The glyph says what the button will do next, because on a phone it is the only
     way into a pause - a frozen two-bar icon would just look broken. */
 function paintPause() {
-  const p = game.debug.paused ? '1' : '0';
+  const p = game.paused ? '1' : '0';
   if (pauseBtn.dataset.p === p) return;
   pauseBtn.dataset.p = p;
   pauseBtn.innerHTML = p === '1' ? '&#9654;' : '&#10073;&#10073;';
@@ -182,6 +182,11 @@ document.getElementById('swap').addEventListener('click', (e) => {
 document.getElementById('daily').addEventListener('click', (e) => {
   e.stopPropagation();
   game.toggleDaily();
+});
+
+document.getElementById('helpbtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  toggleHelp(true);
 });
 
 let last = performance.now();

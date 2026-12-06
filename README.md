@@ -47,6 +47,7 @@ One button does everything: space / up / W / click / tap.
 
 The mute state and the high-contrast setting are the two things the page remembers, under
 `boing-gardens-prefs` in localStorage; both also have corner buttons, so a phone has them too.
+The controls panel has a corner button of its own, so a phone can open it without a keyboard.
 `prefers-reduced-motion` is honoured: camera shake, the screen flash and the landing dust scale
 to nothing while the gameplay itself is untouched, and the CSS animations drop their movement
 the same way. On touch machines the beats that matter - takeoff, a lost rope, a wipeout, a win -

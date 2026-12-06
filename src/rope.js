@@ -61,6 +61,11 @@ const UP = new THREE.Vector3(0, 1, 0);
 const warp = (p) => p + WHIP * Math.sin(p);
 const GQ = new THREE.Quaternion();
 
+// The arc's cross-section profile, precomputed: build() evaluates it per segment per rope per
+// frame, so a table replaces a pow and a sin with one lookup. K+1 entries, indexed by i.
+const PROF = [];
+for (let i = 0; i <= K; i++) PROF.push(Math.pow(Math.sin(Math.PI * (i / K)), 0.72));
+
 // cream with one contrasting stripe per rope: the stripe is what makes the sweep
 // readable in motion, and it is the only place a second colour appears on her
 const PAIRS = [
@@ -194,7 +199,7 @@ export function createRopes() {
     const ct = Math.cos(theta), st = Math.sin(theta);
     for (let i = 0; i <= K; i++) {
       const t = i / K;
-      const prof = Math.pow(Math.sin(Math.PI * t), 0.72);
+      const prof = PROF[i];
       // the arc bows outward as it rises: a straight line between the hands is a narrow
       // hoop that reads as a hula hoop, while a rope turning on a hands axis swings wide
       // aloft and converges at the handles. The bow is lateral only - height, and so the
